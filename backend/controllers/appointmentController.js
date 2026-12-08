@@ -3,12 +3,15 @@ const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
 const appointmentEvents = require('../events/appointmentEvents');
+const resolveDoctorForUser = require('../utils/resolveDoctor');
 
 const NEXT_STATUS_MAP = {
   booked: 'checked-in',
   'checked-in': 'in-consultation',
   'in-consultation': 'completed',
 };
+
+const UTC_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function generateAppointmentNo(utcDate) {
   const y = utcDate.getUTCFullYear();
@@ -20,10 +23,17 @@ function generateAppointmentNo(utcDate) {
 
 function formatAppointmentResponse(apptDoc) {
   const obj = typeof apptDoc.toObject === 'function' ? apptDoc.toObject() : apptDoc;
-  return {
+  const formatted = {
     ...obj,
     doctorName: obj.doctorId?.name || obj.doctorName || 'Doctor',
+    doctorSpecialization: obj.doctorId?.specialization || undefined,
   };
+  if (obj.patientId && typeof obj.patientId === 'object' && obj.patientId.name) {
+    formatted.patientName = obj.patientId.name;
+    formatted.patientEmail = obj.patientId.email;
+    formatted.patientPhone = obj.patientId.phone;
+  }
+  return formatted;
 }
 
 async function bookAppointment(req, res, next) {
@@ -32,10 +42,10 @@ async function bookAppointment(req, res, next) {
     const appointmentDate = req.normalizedAppointmentDate;
 
     const doctor = await Doctor.findById(doctorId);
-    if (!doctor) {
+    if (!doctor || doctor.isActive === false) {
       return res.status(400).json({
         success: false,
-        message: 'Selected doctor does not exist.',
+        message: 'Selected doctor does not exist or is inactive.',
       });
     }
 
@@ -44,6 +54,25 @@ async function bookAppointment(req, res, next) {
         success: false,
         message: 'Selected doctor is currently unavailable.',
       });
+    }
+
+    if (Array.isArray(doctor.workingDays) && doctor.workingDays.length > 0) {
+      const weekday = UTC_WEEKDAYS[appointmentDate.getUTCDay()];
+      if (!doctor.workingDays.includes(weekday)) {
+        return res.status(400).json({
+          success: false,
+          message: `Selected doctor does not work on ${weekday}.`,
+        });
+      }
+    }
+
+    if (Array.isArray(doctor.availableSlots) && doctor.availableSlots.length > 0) {
+      if (!doctor.availableSlots.includes(timeSlot)) {
+        return res.status(400).json({
+          success: false,
+          message: `Time slot ${timeSlot} is not offered by ${doctor.name}.`,
+        });
+      }
     }
 
     const existingClash = await Appointment.findOne({
@@ -105,11 +134,16 @@ async function bookAppointment(req, res, next) {
 
 async function getMyAppointments(req, res, next) {
   try {
-    const records = await Appointment.find({ patientId: req.user.id })
+    const filter = req.user.role === 'admin' ? {} : { patientId: req.user.id };
+    const query = Appointment.find(filter)
       .sort({ date: -1, createdAt: -1 })
-      .populate('doctorId', 'name specialization')
-      .lean();
+      .populate('doctorId', 'name specialization');
 
+    if (req.user.role === 'admin') {
+      query.populate('patientId', 'name email phone');
+    }
+
+    const records = await query.lean();
     const appointments = records.map(formatAppointmentResponse);
 
     return res.status(200).json({
@@ -138,11 +172,21 @@ async function cancelAppointment(req, res, next) {
       });
     }
 
-    if (String(appointment.patientId) !== String(req.user.id)) {
+    if (req.user.role === 'patient' && String(appointment.patientId) !== String(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: 'Forbidden: you can only cancel your own appointments.',
       });
+    }
+
+    if (req.user.role === 'doctor') {
+      const myDoctor = await resolveDoctorForUser(req.user.id);
+      if (!myDoctor || String(myDoctor._id) !== String(appointment.doctorId)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: you can only cancel appointments assigned to you.',
+        });
+      }
     }
 
     if (appointment.status !== 'booked') {
@@ -155,6 +199,9 @@ async function cancelAppointment(req, res, next) {
     appointment.status = 'cancelled';
     await appointment.save();
     await appointment.populate('doctorId', 'name specialization');
+    if (req.user.role === 'admin' || req.user.role === 'doctor') {
+      await appointment.populate('patientId', 'name email phone');
+    }
 
     return res.status(200).json({
       success: true,
@@ -173,6 +220,16 @@ async function updateAppointmentStatus(req, res, next) {
         success: false,
         message: 'Appointment not found.',
       });
+    }
+
+    if (req.user.role === 'doctor') {
+      const myDoctor = await resolveDoctorForUser(req.user.id);
+      if (!myDoctor || String(myDoctor._id) !== String(appointment.doctorId)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: you can only update appointments assigned to you.',
+        });
+      }
     }
 
     const expectedNextStatus = NEXT_STATUS_MAP[appointment.status];
@@ -194,6 +251,7 @@ async function updateAppointmentStatus(req, res, next) {
     appointment.status = expectedNextStatus;
     await appointment.save();
     await appointment.populate('doctorId', 'name specialization');
+    await appointment.populate('patientId', 'name email phone');
 
     return res.status(200).json({
       success: true,
@@ -209,4 +267,5 @@ module.exports = {
   getMyAppointments,
   cancelAppointment,
   updateAppointmentStatus,
+  formatAppointmentResponse,
 };

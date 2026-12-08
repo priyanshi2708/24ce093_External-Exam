@@ -4,10 +4,13 @@ import {
   AlertCircle,
   ArrowRight,
   CalendarCheck2,
+  Eye,
+  EyeOff,
   Lock,
   Mail,
   ShieldCheck,
   Sparkles,
+  Stethoscope,
   Video,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +21,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const [apiError, setApiError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -54,6 +58,8 @@ export default function LoginPage() {
       const authResult = await login(email.trim(), password);
       if (authResult.role === 'doctor') {
         navigate('/doctor', { replace: true });
+      } else if (authResult.role === 'admin') {
+        navigate('/admin', { replace: true });
       } else {
         navigate('/my-appointments', { replace: true });
       }
@@ -64,42 +70,69 @@ export default function LoginPage() {
     }
   }
 
-  const dashboardPath = role === 'doctor' ? '/doctor' : '/my-appointments';
+  const dashboardPath =
+    role === 'doctor' ? '/doctor' : role === 'admin' ? '/admin' : '/my-appointments';
 
   return (
-    <section className="login-layout">
-      <div className="login-hero">
-        <div className="hero-badge">
-          <Sparkles size={14} />
-          <span>Multi-Speciality Clinic Platform</span>
+    <section className="login-shell">
+      <div className="login-visual-panel">
+        <img
+          src="/assets/clinic-hero.jpg"
+          alt="Physician consulting with a patient at MediSlot Clinic"
+          className="login-hero-img"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
+        <div className="login-hero-overlay" aria-hidden="true" />
+
+        <div className="login-visual-top">
+          <div className="hero-badge">
+            <Sparkles size={14} />
+            <span>MediSlot Multi-Speciality Clinic</span>
+          </div>
         </div>
 
-        <h1 className="hero-title">Book verified clinic slots in seconds, zero phone queues.</h1>
-        <p className="hero-subtitle">
-          MediSlot gives patients instant slot confirmation, live fee clarity, and seamless visit
-          tracking while empowering doctors with structured consultation workflows.
-        </p>
+        <div className="login-visual-bottom">
+          <h1 className="hero-title">Healthcare appointments, made simpler.</h1>
+          <p className="hero-subtitle">
+            Reserve verified 30-minute specialist slots, track live visit updates, and manage
+            in-person or video consultations without phone queues.
+          </p>
 
-        <div className="hero-features">
-          <div className="hero-feature-item">
-            <CalendarCheck2 size={18} className="hero-feature-icon" />
-            <span>Conflict-free 30-minute doctor time slots</span>
-          </div>
-          <div className="hero-feature-item">
-            <Video size={18} className="hero-feature-icon" />
-            <span>In-person &amp; 20% discounted video consultations</span>
-          </div>
-          <div className="hero-feature-item">
-            <ShieldCheck size={18} className="hero-feature-icon" />
-            <span>Role-based access for patients and clinic doctors</span>
+          <div className="hero-trust-row">
+            <span className="hero-trust-pill">
+              <CalendarCheck2 size={14} />
+              Conflict-Free Slots
+            </span>
+            <span className="hero-trust-pill">
+              <Video size={14} />
+              20% Off Video Visits
+            </span>
+            <span className="hero-trust-pill">
+              <ShieldCheck size={14} />
+              Role-Based Portal
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="card login-card">
+      <div className="login-form-panel">
+        <div className="login-brand-row">
+          <span className="brand-mark" aria-hidden="true">
+            <Stethoscope size={18} />
+          </span>
+          <div className="brand-text-group">
+            <span style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--color-primary)' }}>
+              MediSlot
+            </span>
+            <span className="brand-tagline">Patient &amp; Doctor Access</span>
+          </div>
+        </div>
+
         <div className="login-card-header">
-          <h2>Sign in to MediSlot</h2>
-          <p>Enter your registered clinic email and password to continue.</p>
+          <h2>Welcome back</h2>
+          <p>Sign in with your clinic email and password to continue.</p>
         </div>
 
         {token && (
@@ -139,7 +172,7 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                placeholder="you@clinic.com"
+                placeholder="you@medislot.com"
                 className={`form-input with-icon ${validationErrors.email ? 'has-error' : ''}`}
                 value={email}
                 onChange={(e) => {
@@ -161,10 +194,10 @@ export default function LoginPage() {
               <Lock size={17} className="input-icon" />
               <input
                 id="login-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                className={`form-input with-icon ${validationErrors.password ? 'has-error' : ''}`}
+                className={`form-input with-icon with-right-icon ${validationErrors.password ? 'has-error' : ''}`}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -173,6 +206,14 @@ export default function LoginPage() {
                   }
                 }}
               />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
             </div>
             {validationErrors.password && (
               <span className="field-error">{validationErrors.password}</span>
@@ -182,13 +223,18 @@ export default function LoginPage() {
           <button
             type="submit"
             className="btn btn-primary"
-            style={{ width: '100%', padding: '0.78rem 1.2rem' }}
+            style={{ width: '100%', padding: '0.8rem 1.2rem' }}
             disabled={submitting}
           >
             {submitting ? 'Signing in…' : 'Login'}
             {!submitting && <ArrowRight size={16} />}
           </button>
         </form>
+
+        <div className="login-footer-note">
+          <span>Encrypted JWT authentication</span>
+          <span>Patient &bull; Doctor &bull; Admin</span>
+        </div>
       </div>
     </section>
   );

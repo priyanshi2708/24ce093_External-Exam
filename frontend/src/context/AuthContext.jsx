@@ -40,9 +40,10 @@ function loadStoredAuth() {
 }
 
 function extractAuthPayload(response) {
-  const root = response?.data && typeof response.data === 'object' && !Array.isArray(response.data)
-    ? response.data
-    : response;
+  const root =
+    response?.data && typeof response.data === 'object' && !Array.isArray(response.data)
+      ? response.data
+      : response;
 
   const token = root?.token || root?.accessToken || response?.token || null;
   const rawUser = root?.user || (root?._id || root?.email ? root : null);
@@ -70,6 +71,19 @@ export function AuthProvider({ children }) {
     return nextAuth;
   }
 
+  function updateUser(nextUser) {
+    setAuth((prev) => {
+      if (!prev.token) return prev;
+      const merged = sanitizeUser({ ...(prev.user || {}), ...(nextUser || {}) });
+      const updated = {
+        ...prev,
+        user: merged,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  }
+
   function logout() {
     localStorage.removeItem(STORAGE_KEY);
     setAuth(EMPTY_AUTH);
@@ -81,6 +95,7 @@ export function AuthProvider({ children }) {
     role: auth.role,
     login,
     logout,
+    updateUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

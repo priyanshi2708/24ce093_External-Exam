@@ -49,9 +49,19 @@ function formatDateDDMMYYYY(rawDate) {
   return `${day}/${month}/${year}`;
 }
 
+function getInitials(name) {
+  if (!name) return 'DR';
+  const cleaned = String(name).replace(/^dr\.?\s*/i, '').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'DR';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function AppointmentCard({
   appointmentNo,
   doctorName,
+  patientName,
   date,
   timeSlot,
   visitType,
@@ -67,9 +77,19 @@ export default function AppointmentCard({
   return (
     <article className="card appointment-card">
       <div className="appt-card-header">
-        <div>
-          <span className="appt-no">{appointmentNo || 'Pending No.'}</span>
-          <h3 className="appt-doctor">{doctorName || 'Assigned Doctor'}</h3>
+        <div className="appt-doctor-row">
+          <div className="appt-avatar" aria-hidden="true">
+            {getInitials(doctorName)}
+          </div>
+          <div>
+            <span className="appt-no">{appointmentNo || 'Pending No.'}</span>
+            <h3 className="appt-doctor">{doctorName || 'Assigned Doctor'}</h3>
+            {patientName && (
+              <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+                Patient: {patientName}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="appt-badges">
@@ -112,14 +132,12 @@ export default function AppointmentCard({
 
         <div className="appt-detail-item">
           <span className="appt-detail-label">Consultation Fee</span>
-          <span className="appt-detail-value">
-            ₹{fee ?? '—'}
-          </span>
+          <span className="appt-detail-value">₹{fee ?? '—'}</span>
         </div>
       </div>
 
       <div className="appt-card-footer">
-        <span className="appt-fee">Total Paid / Payable: ₹{fee ?? '—'}</span>
+        <span className="appt-fee">Fee: ₹{fee ?? '—'}</span>
 
         {canCancel && typeof onCancel === 'function' && (
           <button

@@ -55,6 +55,7 @@ async function register(req, res, next) {
         email: createdUser.email,
         phone: createdUser.phone,
         role: createdUser.role,
+        isActive: createdUser.isActive,
         createdAt: createdUser.createdAt,
       },
     });
@@ -81,6 +82,13 @@ async function login(req, res, next) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password.',
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact the clinic administrator.',
       });
     }
 
@@ -111,7 +119,60 @@ async function login(req, res, next) {
         email: user.email,
         phone: user.phone,
         role: user.role,
+        isActive: user.isActive,
       },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getMe(req, res, next) {
+  try {
+    const user = await User.findById(req.user.id).select('-password').lean();
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.',
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      user,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function updateMe(req, res, next) {
+  try {
+    const { name, phone } = req.body || {};
+    const updates = {};
+
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        return res.status(400).json({ success: false, message: 'Name cannot be empty.' });
+      }
+      updates.name = String(name).trim();
+    }
+
+    if (phone !== undefined) {
+      if (!/^\d{10}$/.test(String(phone).trim())) {
+        return res.status(400).json({ success: false, message: 'Phone must be a 10-digit number.' });
+      }
+      updates.phone = String(phone).trim();
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    return res.status(200).json({
+      success: true,
+      user: updated,
     });
   } catch (err) {
     return next(err);
@@ -121,4 +182,6 @@ async function login(req, res, next) {
 module.exports = {
   register,
   login,
+  getMe,
+  updateMe,
 };
